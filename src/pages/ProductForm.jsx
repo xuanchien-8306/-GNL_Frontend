@@ -1,6 +1,5 @@
 
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
 import {
   getProductById,
   getCategories,
@@ -8,15 +7,14 @@ import {
   updateProduct,
 } from "../api/products";
 
-export default function ProductForm() {
-  const navigate = useNavigate();
-  const { id } = useParams();
+export default function ProductForm({ id, onClose, onSuccess }) {
   const isEdit = Boolean(id);
 
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const [form, setForm] = useState({
     name: "",
@@ -27,12 +25,22 @@ export default function ProductForm() {
     status: "active",
   });
 
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
   // Lấy danh mục và thông tin sản phẩm khi sửa
   useEffect(() => {
     const loadData = async () => {
       try {
         setLoading(true);
         setError("");
+        setFieldErrors({});
 
         const categoryResponse = await getCategories();
         setCategories(categoryResponse.data);
@@ -51,10 +59,9 @@ export default function ProductForm() {
           });
         }
       } catch (err) {
-        setError(
-          err.response?.data?.message ||
-          "Không thể tải thông tin sản phẩm."
-        );
+        setError(err.response?.status === 404
+          ? "Sản phẩm không tồn tại."
+          : err.response?.data?.message || "Không thể tải thông tin sản phẩm.");
       } finally {
         setLoading(false);
       }
@@ -71,24 +78,28 @@ export default function ProductForm() {
       ...prev,
       [name]: value,
     }));
+    setFieldErrors((prev) => ({ ...prev, [name]: "" }));
+    setError("");
   };
 
   // Kiểm tra dữ liệu
   const validateForm = () => {
+    const errors = {};
+
     if (form.name.trim().length < 3 || form.name.trim().length > 100) {
-      return "Tên sản phẩm phải từ 3 đến 100 ký tự.";
+      errors.name = "Tên sản phẩm phải từ 3 đến 100 ký tự.";
     }
 
     if (!/^[A-Z]{3}-\d{4}$/.test(form.sku.trim())) {
-      return "SKU phải có dạng ABC-1234 (ví dụ KEY-0001).";
+      errors.sku = "SKU phải có dạng ABC-1234 (ví dụ KEY-0001).";
     }
 
     if (!form.category) {
-      return "Vui lòng chọn danh mục.";
+      errors.category = "Vui lòng chọn danh mục.";
     }
 
     if (Number(form.price) <= 0 || form.price === "") {
-      return "Giá sản phẩm phải lớn hơn 0.";
+      errors.price = "Giá sản phẩm phải lớn hơn 0.";
     }
 
     if (
@@ -96,20 +107,20 @@ export default function ProductForm() {
       !Number.isInteger(Number(form.stock)) ||
       Number(form.stock) < 0
     ) {
-      return "Số lượng tồn kho phải là số nguyên không âm.";
+      errors.stock = "Số lượng tồn kho phải là số nguyên không âm.";
     }
 
-    return "";
+    return errors;
   };
 
   // Lưu sản phẩm
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const validationError = validateForm();
+    const validationErrors = validateForm();
 
-    if (validationError) {
-      setError(validationError);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
       return;
     }
 
@@ -132,19 +143,18 @@ export default function ProductForm() {
         await createProduct(productData);
       }
 
-      navigate("/products", {
-        state: {
-          message: isEdit
-            ? "Đã cập nhật sản phẩm"
-            : "Đã thêm sản phẩm",
-        },
-      });
+      onSuccess(isEdit ? "Đã cập nhật sản phẩm" : "Đã thêm sản phẩm");
     } catch (err) {
       const status = err.response?.status;
       const message = err.response?.data?.message;
 
       if (status === 409) {
-        setError("SKU đã tồn tại. Vui lòng nhập SKU khác.");
+        setFieldErrors((prev) => ({
+          ...prev,
+          sku: "SKU đã tồn tại. Vui lòng nhập SKU khác.",
+        }));
+      } else if (status === 404) {
+        setError("Sản phẩm không tồn tại.");
       } else {
         setError(message || "Không thể lưu sản phẩm. Vui lòng thử lại.");
       }
@@ -153,135 +163,163 @@ export default function ProductForm() {
     }
   };
 
-  if (loading) {
-    return <div className="page-container">Đang tải dữ liệu...</div>;
-  }
-
   return (
-    <div className="page-container">
-      <div className="page-header">
-        <div>
-          <h2>{isEdit ? "Cập nhật sản phẩm" : "Thêm sản phẩm"}</h2>
-          <p>
-            {isEdit
-              ? "Chỉnh sửa thông tin sản phẩm"
-              : "Nhập thông tin sản phẩm mới"}
-          </p>
-        </div>
-      </div>
-
-      <form className="product-form" onSubmit={handleSubmit}>
-        {error && (
-          <div className="form-error">
-            {error}
-          </div>
-        )}
-
-        <div className="form-group">
-          <label>Tên sản phẩm *</label>
-          <input
-            type="text"
-            name="name"
-            value={form.name}
-            onChange={handleChange}
-            placeholder="Nhập tên sản phẩm"
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Mã SKU *</label>
-          <input
-            type="text"
-            name="sku"
-            value={form.sku}
-            onChange={handleChange}
-            placeholder="Ví dụ: KEY-0001"
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Danh mục *</label>
-          <select
-            name="category"
-            value={form.category}
-            onChange={handleChange}
-            required
-          >
-            <option value="">-- Chọn danh mục --</option>
-
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="form-row">
-          <div className="form-group">
-            <label>Giá sản phẩm (VNĐ) *</label>
-            <input
-              type="number"
-              name="price"
-              min="1"
-              value={form.price}
-              onChange={handleChange}
-              placeholder="Nhập giá"
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label>Số lượng tồn kho *</label>
-            <input
-              type="number"
-              name="stock"
-              min="0"
-              step="1"
-              value={form.stock}
-              onChange={handleChange}
-              placeholder="Nhập số lượng"
-              required
-            />
-          </div>
-        </div>
-
-        <div className="form-group">
-          <label>Trạng thái *</label>
-          <select
-            name="status"
-            value={form.status}
-            onChange={handleChange}
-          >
-            <option value="active">Đang bán</option>
-            <option value="inactive">Ngừng bán</option>
-          </select>
-        </div>
-
-        <div className="form-actions">
+    <div
+      className="product-form-overlay"
+      onClick={onClose}
+      role="presentation"
+    >
+      <section
+        className="product-form-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-form-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="product-form-header">
+          <h2 id="product-form-title">
+            {isEdit ? "Cập nhật sản phẩm" : "Thêm sản phẩm"}
+          </h2>
           <button
             type="button"
-            className="btn-cancel"
-            onClick={() => navigate("/products")}
+            className="product-form-close"
+            onClick={onClose}
+            aria-label="Đóng"
           >
-            Hủy
+            ×
           </button>
+        </header>
 
-          <button
-            type="submit"
-            className="btn-submit"
-            disabled={saving}
-          >
-            {saving
-              ? "Đang lưu..."
-              : isEdit
-                ? "Cập nhật sản phẩm"
-                : "Thêm sản phẩm"}
-          </button>
-        </div>
-      </form>
+        {loading ? (
+          <div className="product-form-loading">Đang tải dữ liệu...</div>
+        ) : (
+          <form className="product-form" onSubmit={handleSubmit}>
+            {error && <div className="form-error" role="alert">{error}</div>}
+
+            <div className="form-group">
+              <label htmlFor="product-name">Tên sản phẩm *</label>
+              <input
+                id="product-name"
+                type="text"
+                name="name"
+                value={form.name}
+                onChange={handleChange}
+                placeholder="Nhập tên sản phẩm"
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? "product-name-error" : undefined}
+                required
+              />
+              {fieldErrors.name && <span className="field-error" id="product-name-error">{fieldErrors.name}</span>}
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="product-sku">Mã SKU *</label>
+              <input
+                id="product-sku"
+                type="text"
+                name="sku"
+                value={form.sku}
+                onChange={handleChange}
+                placeholder="Ví dụ: KEY-0001"
+                aria-invalid={Boolean(fieldErrors.sku)}
+                aria-describedby={fieldErrors.sku ? "product-sku-error" : undefined}
+                required
+              />
+              {fieldErrors.sku && <span className="field-error" id="product-sku-error">{fieldErrors.sku}</span>}
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="product-category">Danh mục *</label>
+              <select
+                id="product-category"
+                name="category"
+                value={form.category}
+                onChange={handleChange}
+                aria-invalid={Boolean(fieldErrors.category)}
+                aria-describedby={fieldErrors.category ? "product-category-error" : undefined}
+                required
+              >
+                <option value="">-- Chọn danh mục --</option>
+
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.category && <span className="field-error" id="product-category-error">{fieldErrors.category}</span>}
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label htmlFor="product-price">Giá sản phẩm (VNĐ) *</label>
+                <input
+                  id="product-price"
+                  type="number"
+                  name="price"
+                  min="1"
+                  value={form.price}
+                  onChange={handleChange}
+                  placeholder="Nhập giá"
+                  aria-invalid={Boolean(fieldErrors.price)}
+                  aria-describedby={fieldErrors.price ? "product-price-error" : undefined}
+                  required
+                />
+                {fieldErrors.price && <span className="field-error" id="product-price-error">{fieldErrors.price}</span>}
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="product-stock">Số lượng tồn kho *</label>
+                <input
+                  id="product-stock"
+                  type="number"
+                  name="stock"
+                  min="0"
+                  step="1"
+                  value={form.stock}
+                  onChange={handleChange}
+                  placeholder="Nhập số lượng"
+                  aria-invalid={Boolean(fieldErrors.stock)}
+                  aria-describedby={fieldErrors.stock ? "product-stock-error" : undefined}
+                  required
+                />
+                {fieldErrors.stock && <span className="field-error" id="product-stock-error">{fieldErrors.stock}</span>}
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="product-status">Trạng thái *</label>
+              <select
+                id="product-status"
+                name="status"
+                value={form.status}
+                onChange={handleChange}
+              >
+                <option value="active">Đang bán</option>
+                <option value="inactive">Ngừng bán</option>
+              </select>
+            </div>
+
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn-cancel"
+                onClick={onClose}
+              >
+                Hủy
+              </button>
+
+              <button
+                type="submit"
+                className="btn-submit"
+                disabled={saving || loading}
+              >
+                {saving ? "Đang lưu..." : "Lưu"}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
     </div>
   );
 }

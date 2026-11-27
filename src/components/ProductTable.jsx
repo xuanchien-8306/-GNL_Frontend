@@ -1,7 +1,7 @@
 import React from "react";
 import ProductRow from "./ProductRow";
 
-export default function ProductTable({ products, onDelete }) {
+export default function ProductTable({ products, onEdit, onDelete }) {
   return (
     <div className="table-container">
       <table className="product-table">
@@ -23,6 +23,7 @@ export default function ProductTable({ products, onDelete }) {
               <ProductRow
                 key={product.id}
                 product={product}
+                onEdit={onEdit}
                 onDelete={onDelete}
               />
             ))

@@ -1,10 +1,7 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
 import { categoryNames } from "../data/sample";
 
-export default function ProductRow({ product, onDelete }) {
-  const navigate = useNavigate();
-
+export default function ProductRow({ product, onEdit, onDelete }) {
   const isActive = product.status === "active";
 
   return (
@@ -50,9 +47,7 @@ export default function ProductRow({ product, onDelete }) {
         <div className="action-buttons">
           <button
             className="btn-edit"
-            onClick={() =>
-              navigate(`/products/${product.id}/edit`)
-            }
+            onClick={() => onEdit(product)}
           >
             Sửa
           </button>
